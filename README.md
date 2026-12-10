@@ -51,7 +51,7 @@ The controller binary is written to `bin/controller`.
 
 ## Local demonstration
 
-For a live presentation, use the [five-minute demo runbook](docs/demo-runbook.md).
+See the [runbook](docs/demo-runbook.md) for setup, verification and teardown.
 
 Install Docker, Go 1.26.5, kind, kubectl, Git, Make, Python 3 and curl.
 The simulator source build also uses Zig as its C compiler:

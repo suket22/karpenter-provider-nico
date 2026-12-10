@@ -47,26 +47,27 @@ The NodeClass explicitly supplies instance type capacity; this POC does not
 discover hardware resources from NICo inventory. For this
 demonstration, one configured CPU/memory flavor and a single on-demand
 offering are enough. Its scheduling price is a relative CPU-based value, not
-a NICo billing price. Do not claim GPU availability from the simulator.
+a NICo billing price. GPU availability has not been validated.
 
-For create, select a compatible instance type, generate worker bootstrap and
-call NICo. Attach cluster and NodeClaim ownership labels so retries can find
-the same instance and list/delete affect only provider-owned instances.
-Return a NodeClaim with the instance identity and capacity. Karpenter remains
-responsible for recognizing the corresponding Node and tracking readiness.
+Create first recovers any existing instance owned by the NodeClaim. For a
+new instance, it checks the configured flavor, generates worker bootstrap
+and calls NICo. Cluster and NodeClaim ownership labels allow retries to find
+the same instance and scope list/delete to provider-owned instances.
+The returned NodeClaim contains the instance identity and capacity. Karpenter
+remains responsible for recognizing the corresponding Node and tracking readiness.
 
 The bootstrap must make `Node.spec.providerID` match the returned NodeClaim's
 provider ID. This provider uses `nico://<site-id>/<nodeclaim-name>` as a stable
 identity known before allocation; ownership labels map it to the actual NICo
 instance UUID for get, list and delete. This is the POC provider's own identity
-format, distinct from NVKE/CAPNICo's `nico://<instance-id>`. Register Karpenter
-labels and taints through the supported bootstrap path and keep its
-unregistered taint until Karpenter completes registration.
+format, distinct from NVKE/CAPNICo's `nico://<instance-id>`. The worker starts
+with the unregistered taint. Karpenter applies NodeClaim labels and completes
+registration before removing that taint.
 
 NICo-SIM executes container cloud-init commands synchronously during create.
-Launch the join process through a background systemd service so NICo create
-can return promptly. Keep join failures visible in the service journal and
-let actual kubelet readiness determine success.
+The join process runs through a background systemd service so NICo create
+can return promptly. Join failures are available in the service journal;
+actual kubelet readiness determines success.
 
 ## Work in stages
 
@@ -140,10 +141,10 @@ and lifecycle checker assume the simulator's seeded catalog and local
 credentials. A real NICo trial must establish authentication, available
 instance types, networking, image boot and worker join behavior.
 
-Retain NVKE/CAPI ownership of control-plane nodes. Give Karpenter exclusive
-ownership of its own worker instances; do not represent a worker in both an
-NVKE fixed-count pool and a Karpenter NodePool. NVKE can later install the
-provider and supply credentials, image/release, network and bootstrap
+The proposed integration retains NVKE/CAPI ownership of control-plane nodes
+and gives Karpenter exclusive ownership of its worker instances. A worker
+belongs to either an NVKE fixed-count pool or a Karpenter NodePool. NVKE can
+later install the provider and supply credentials, image/release, network and bootstrap
 configuration for a workload cluster.
 
 Keep the next trial small:

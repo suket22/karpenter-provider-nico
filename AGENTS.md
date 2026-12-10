@@ -13,3 +13,4 @@ around NICo APIs and upstream Karpenter controllers.
   run the kind/NICo-SIM demonstration and check worker creation and deletion.
 - Describe only validated behavior. NICo-SIM results do not establish physical
   NICo hardware, GPU, or NVKE integration support.
+- Write runbooks as operational procedures with commands and expected results.
