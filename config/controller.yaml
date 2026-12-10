@@ -1,0 +1,131 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: karpenter
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: karpenter
+  namespace: karpenter
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: karpenter-nico
+rules:
+  - apiGroups: [karpenter.sh]
+    resources: [nodepools, nodepools/status, nodepools/finalizers, nodeclaims, nodeclaims/status, nodeclaims/finalizers, nodeoverlays, nodeoverlays/status]
+    verbs: [get, list, watch, create, delete, update, patch]
+  - apiGroups: [karpenter.nico.nvidia.com]
+    resources: [niconodeclasses, niconodeclasses/status]
+    verbs: [get, list, watch, update, patch]
+  - apiGroups: [""]
+    resources: [pods, nodes, persistentvolumes, persistentvolumeclaims, replicationcontrollers, namespaces, services]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [patch, update, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [delete]
+  - apiGroups: [""]
+    resources: [pods/eviction, events]
+    verbs: [create, patch]
+  - apiGroups: [apps]
+    resources: [daemonsets, deployments, replicasets, statefulsets]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses, csinodes, volumeattachments]
+    verbs: [get, list, watch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch]
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [get, list, watch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: karpenter-nico
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: karpenter-nico
+subjects:
+  - kind: ServiceAccount
+    name: karpenter
+    namespace: karpenter
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: karpenter-bootstrap-reader
+  namespace: karpenter
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [worker-bootstrap]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: karpenter-bootstrap-reader
+  namespace: karpenter
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: karpenter-bootstrap-reader
+subjects:
+  - kind: ServiceAccount
+    name: karpenter
+    namespace: karpenter
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: karpenter
+  namespace: karpenter
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: karpenter}
+  template:
+    metadata:
+      labels: {app: karpenter}
+    spec:
+      serviceAccountName: karpenter
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: controller
+          image: karpenter-provider-nico:local
+          imagePullPolicy: Never
+          env:
+            - {name: CLUSTER_NAME, value: karpenter-nico}
+            - {name: NICO_ENDPOINT, value: "http://nico-sim:18080"}
+            - {name: NICO_ORG_ID, value: novxwn552ssc}
+            - name: NICO_TOKEN
+              valueFrom:
+                secretKeyRef: {name: nico-credentials, key: token}
+            - {name: LEADER_ELECTION_NAMESPACE, value: karpenter}
+            - {name: LOG_LEVEL, value: info}
+            - {name: MEMORY_LIMIT, value: "1073741824"}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          ports:
+            - {name: health, containerPort: 8081}
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}

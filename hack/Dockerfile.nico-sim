@@ -1,0 +1,23 @@
+# simulator-up.sh cross-compiles only NICO-SIM with Zig/musl. The Docker CLI
+# comes from Docker's static release bundle; no base image pull is needed.
+FROM scratch
+WORKDIR /app
+COPY nico-sim /nico-sim
+COPY docker /usr/local/bin/docker
+COPY default-seed.yaml /app/default-seed.yaml
+COPY ui /app/ui
+COPY tmp /tmp
+ENV HOME=/tmp \
+    PATH=/usr/local/bin \
+    NICO_SIM_LISTEN_ADDR=:18080 \
+    NICO_SIM_DB_PATH=/state/nico-sim.db \
+    NICO_SIM_SEED_PATH=/app/default-seed.yaml \
+    NICO_VMS_VM_BACKEND=mock \
+    NICO_VMS_LIBVIRT_URI=mock://local \
+    NICO_VMS_BGP_ENABLED=false \
+    NICO_VMS_CONSOLE_SSH_PORT=-1 \
+    NICO_CONTAINERS_ENABLED=true \
+    NICO_CONTAINERS_REQUIRE_HEALTHY=true \
+    NICO_CONTAINERS_SPIRE_ATTESTATION_METHOD=joinToken \
+    NICO_CONTAINERS_NODE_IMAGE=kindest/node:v1.34.8
+ENTRYPOINT ["/nico-sim"]

@@ -1,0 +1,41 @@
+apiVersion: karpenter.nico.nvidia.com/v1alpha1
+kind: NICoNodeClass
+metadata:
+  name: simulator
+spec:
+  tenantID: d282929f-49d5-4dec-8d27-21ceb30ade19
+  siteID: 00000000-0000-0000-0000-000000000001
+  vpcID: 00000000-0000-0000-0000-000000000002
+  subnetID: 00000000-0000-0000-0000-000000000003
+  instanceTypeID: 00000000-0000-0000-0000-000000000005
+  sshKeyGroupIDs: [00000000-0000-0000-0000-000000000004]
+  architecture: arm64
+  capacity: {cpu: "2", memory: 2Gi, pods: "110"}
+  bootstrapSecretRef: {name: worker-bootstrap, namespace: karpenter}
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: nico
+spec:
+  template:
+    metadata:
+      labels: {workload: nico-demo}
+    spec:
+      nodeClassRef:
+        group: karpenter.nico.nvidia.com
+        kind: NICoNodeClass
+        name: simulator
+      expireAfter: Never
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: [arm64]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: [on-demand]
+  limits: {cpu: "8"}
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 15s
+    budgets: [{nodes: "100%"}]

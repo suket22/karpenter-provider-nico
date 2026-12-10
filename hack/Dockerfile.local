@@ -1,0 +1,6 @@
+# demo-up cross-compiles the provider once using the host Go cache.
+FROM scratch
+COPY controller-linux /controller
+COPY ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+USER 65532:65532
+ENTRYPOINT ["/controller"]
