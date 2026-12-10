@@ -20,7 +20,7 @@ From the repository root, prepare the existing environment once:
 
 ```sh
 export KUBECONFIG="$PWD/.state/kubeconfig"
-make demo-up
+bash hack/demo-up.sh
 test "$(kubectl config current-context)" = kind-karpenter-nico
 kubectl -n karpenter rollout status deployment/karpenter --timeout=120s
 kubectl get nodepool/nico niconodeclass/simulator
@@ -29,7 +29,7 @@ kubectl get nodepool/nico niconodeclass/simulator
 `demo-up` refreshes the 24-hour worker join token. Keep Docker/Colima
 running. Have a second terminal in the same repository with the same
 `KUBECONFIG` export. Start with no demo worker or NodeClaim; an earlier
-`make demo-verify` leaves that baseline after its scale-down check.
+`bash hack/demo-verify.sh` leaves that baseline after its scale-down check.
 
 ## 0:00 — Explain the ownership boundary
 
@@ -145,7 +145,7 @@ cmp .state/evidence/instances-before-restart.json .state/evidence/instances-up.j
 A silent `cmp` confirms the same NICo instance survived the controller
 restart. Then continue with scale-down.
 
-For a fully scripted rehearsal, use `make demo-verify`. If a step stalls,
+For a fully scripted rehearsal, use `bash hack/demo-verify.sh`. If a step stalls,
 `bash hack/demo-status.sh` prints cluster, controller and worker diagnostics.
-Use `make demo-down` only when finished with the environment; it removes
+Use `bash hack/demo-down.sh` only when finished with the environment; it removes
 the dedicated control-plane cluster and simulator as well as the workers.

@@ -1,5 +1,7 @@
 # Karpenter provider for NICo
 
+[![Tests](https://github.com/suket22/karpenter-provider-nico/actions/workflows/test.yaml/badge.svg)](https://github.com/suket22/karpenter-provider-nico/actions/workflows/test.yaml)
+
 A small proof-of-concept adapter connecting upstream
 [Karpenter](https://github.com/kubernetes-sigs/karpenter) to
 [NVIDIA Infra Controller (NICo)](https://github.com/NVIDIA/infra-controller-rest)
@@ -15,12 +17,23 @@ The local demonstration uses a kind control plane and the open-source
 Simulated instances are real Docker containers running kubelet; the provider
 does not create synthetic Kubernetes Nodes or mark them Ready.
 
+```mermaid
+flowchart LR
+    subgraph Cluster["kind Kubernetes cluster"]
+        Pods["Workload pods"] -->|Need capacity| Karpenter["Upstream Karpenter + NICo provider"]
+        Worker["Dynamic worker"] -->|Runs| Pods
+    end
+    Karpenter -->|NICo REST API| Simulator["NICo-SIM"]
+    Simulator -->|Creates / deletes container| Worker
+```
+
 ## Status
 
 The CPU worker POC works end to end on kind with NICo-SIM: pending pods
 trigger a real worker, workloads run, controller restart preserves the
 instance, and empty-node consolidation removes it. Focused tests and
-native/Linux provider builds also pass. See
+native/Linux provider builds also pass. The lifecycle has passed on
+macOS/arm64 with Colima and on a second Linux/AMD64 Docker host. See
 [demo results](docs/demo-results.md) for the executed checks and
 [the design](docs/design.md) for research, scope and NVKE integration notes.
 

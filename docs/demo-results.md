@@ -26,8 +26,7 @@ controller participated in worker provisioning.
 The hardened local POC passed another full provisioning, controller-restart
 and deletion rehearsal on December 10, 2026. The kind control plane hosted
 Karpenter; NICo-SIM supplied the worker containers. This adds validation of
-the updated provider and schema, without establishing real NICo hardware
-or another host environment.
+the updated provider and schema, without establishing real NICo hardware.
 
 | Additional check | Result |
 | --- | --- |
@@ -40,6 +39,15 @@ or another host environment.
 
 The published test/build workflow also passed. Hosted status is available
 in [GitHub Actions](https://github.com/suket22/karpenter-provider-nico/actions).
+
+## Additional Linux/AMD64 host
+
+A second Linux/AMD64 Docker host passed the same lifecycle on December 10:
+a kind control plane hosted Karpenter, and NICo-SIM created the worker.
+The worker became Ready and ran both workload pods. Controller restart
+retained the same instance. Scale-down removed the NodeClaim, Node, NICo
+instance and Docker worker container. This confirms the simulator-based
+workflow on another host architecture; real NICo hardware remains unvalidated.
 
 ## December 9 timing and evidence
 
