@@ -25,7 +25,8 @@ def kube(resource):
 
 
 def instances():
-    base = (STATE / "simulator-url").read_text().strip().rstrip("/")
+    base = (f"http://127.0.0.1:{os.environ['NICO_SIM_PORT']}" if os.environ.get("NICO_SIM_PORT")
+            else (STATE / "simulator-url").read_text().strip().rstrip("/"))
     token = os.environ.get("NICO_TOKEN", "local-simulator-only")
     found = []
     for page in range(1, 1001):

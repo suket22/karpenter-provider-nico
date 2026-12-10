@@ -7,13 +7,17 @@ binary="$project_dir/.state/nico-sim-linux"
 container_name=karpenter-nico-sim
 image_name=karpenter-nico-sim:local
 build_dir="$project_dir/.state/simulator-build"
+socket_path="${DOCKER_SOCKET_PATH:-/var/run/docker.sock}"
+host_port="${NICO_SIM_PORT:-18080}"
 mkdir -p "$state_dir"
 node_image="${NODE_IMAGE:-kindest/node:v1.34.8}"
 docker image inspect "$node_image" >/dev/null
 
 # Build only the pinned public simulator module. This does not build the
 # management plane or agent, or require VM images or cloud resources.
-if [[ -n "${NKE_REPO:-}" ]]; then
+if [[ -n "${NICO_SIM_PREBUILT_DIR:-}" ]]; then
+  module_dir="$NICO_SIM_PREBUILT_DIR"
+elif [[ -n "${NKE_REPO:-}" ]]; then
   source_dir="$NKE_REPO"
 elif [[ -f "$project_dir/research/nke/controller/nico-sim/go.mod" ]]; then
   source_dir="$project_dir/research/nke"
@@ -24,9 +28,11 @@ else
     git -C "$source_dir" sparse-checkout set controller/nico-sim
   fi
 fi
-source_dir="$(cd "$source_dir" && pwd)"
-module_dir="$source_dir/controller/nico-sim"
-test -f "$module_dir/go.mod"
+if [[ -z "${NICO_SIM_PREBUILT_DIR:-}" ]]; then
+  source_dir="$(cd "$source_dir" && pwd)"
+  module_dir="$source_dir/controller/nico-sim"
+  test -f "$module_dir/go.mod"
+fi
 
 # Retire the earlier host-process experiment without touching other processes.
 if [[ -f "$state_dir/pid" ]]; then
@@ -47,6 +53,12 @@ fi
 
 # Cross-compile a static Linux simulator for the Docker daemon's architecture.
 # The scratch image needs no registry downloads.
+mkdir -p "$build_dir/tmp"
+if [[ -n "${NICO_SIM_PREBUILT_DIR:-}" ]]; then
+  cp "$module_dir/nico-sim-linux" "$build_dir/nico-sim"
+  cp "$module_dir/default-seed.yaml" "$module_dir/docker" "$build_dir/"
+  cp -R "$module_dir/ui" "$build_dir/"
+else
 architecture="$(docker info --format '{{.Architecture}}')"
 case "$architecture" in
   aarch64|arm64) go_arch=arm64; zig_target=aarch64-linux-musl ;;
@@ -57,7 +69,6 @@ command -v zig >/dev/null
 (cd "$module_dir" && GOWORK=off CGO_ENABLED=1 GOOS=linux GOARCH="$go_arch" \
   CC="zig cc -target $zig_target" go build -tags 'netgo osusergo' \
   -ldflags '-linkmode external -extldflags -static' -o "$binary" ./cmd/nico-sim)
-mkdir -p "$build_dir/tmp"
 cp "$binary" "$build_dir/nico-sim"
 cp "$module_dir/internal/seed/default-seed.yaml" "$build_dir/default-seed.yaml"
 cp -R "$module_dir/ui" "$build_dir/"
@@ -73,6 +84,7 @@ if [[ ! -f "$build_dir/docker" ]]; then
   fi
   tar -xzf "$archive" -C "$build_dir" --strip-components=1 docker/docker
 fi
+fi
 docker build -t "$image_name" -f hack/Dockerfile.nico-sim "$build_dir"
 
 if docker container inspect "$container_name" >/dev/null 2>&1; then
@@ -83,7 +95,9 @@ if docker container inspect "$container_name" >/dev/null 2>&1; then
   fi
   existing_image="$(docker inspect --format '{{.Image}}' "$container_name")"
   current_image="$(docker image inspect --format '{{.Id}}' "$image_name")"
-  if [[ "$existing_image" != "$current_image" ]]; then
+  existing_port="$(docker inspect --format '{{(index (index .HostConfig.PortBindings "18080/tcp") 0).HostPort}}' "$container_name")"
+  existing_socket="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/run/docker.sock"}}{{.Source}}{{end}}{{end}}' "$container_name")"
+  if [[ "$existing_image" != "$current_image" || "$existing_port" != "$host_port" || "$existing_socket" != "$socket_path" ]]; then
     docker rm -f "$container_name" >/dev/null
   fi
 fi
@@ -91,13 +105,13 @@ if docker container inspect "$container_name" >/dev/null 2>&1; then
   docker start "$container_name" >/dev/null
 else
   docker run -d --name "$container_name" --label karpenter.nico/owner=karpenter-nico \
-    --network kind --publish 127.0.0.1:18080:18080 \
+    --network kind --publish "127.0.0.1:$host_port:18080" \
     --mount "type=bind,source=$state_dir,target=/state" \
-    --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock \
+    --mount "type=bind,source=$socket_path,target=/var/run/docker.sock" \
     --env "NICO_CONTAINERS_NODE_IMAGE=$node_image" "$image_name" >/dev/null
 fi
 for ((attempt=0; attempt<30; attempt++)); do
-  if curl --noproxy '*' --silent --fail --max-time 2 http://127.0.0.1:18080/healthz >/dev/null; then break; fi
+  if curl --noproxy '*' --silent --fail --max-time 2 "http://127.0.0.1:$host_port/healthz" >/dev/null; then break; fi
   if ((attempt == 29)); then
     docker logs --tail 40 "$container_name" >&2
     echo 'NICO-SIM failed to become healthy.' >&2
@@ -111,5 +125,5 @@ test -n "$address"
 # Simulator and kind control plane share the same Docker network.
 docker exec karpenter-nico-control-plane curl --noproxy '*' --silent --fail --max-time 5 "http://$address:18080/healthz" >/dev/null
 printf '%s\n' "$address" >"$project_dir/.state/simulator-address"
-printf '%s\n' 'http://127.0.0.1:18080' >"$project_dir/.state/simulator-url"
+printf '%s\n' "http://127.0.0.1:$host_port" >"$project_dir/.state/simulator-url"
 echo "NICO-SIM is healthy at http://$address:18080 from kind."

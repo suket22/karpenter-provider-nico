@@ -8,7 +8,7 @@ node_image="${NODE_IMAGE:-kindest/node:v1.34.8}"
 if ! docker image inspect "$node_image" >/dev/null 2>&1; then
   docker pull "$node_image"
 fi
-if kind get clusters 2>/dev/null | rg -qx karpenter-nico; then
+if kind get clusters 2>/dev/null | grep -qx karpenter-nico; then
   kind export kubeconfig --name karpenter-nico --kubeconfig "$KUBECONFIG"
 else
   kind create cluster --config config/kind.yaml --image "$node_image" --kubeconfig "$KUBECONFIG" --wait 120s
@@ -18,8 +18,12 @@ fi
 # pinned simulator module. It writes an address reachable from the kind pods.
 NODE_IMAGE="$node_image" bash hack/simulator-up.sh
 sim_address="$(cat .state/simulator-address)"
-go mod download
-CGO_ENABLED=0 GOOS=linux go build -trimpath -o bin/controller-linux ./cmd/controller
+if [[ -n "${PROVIDER_PREBUILT_BINARY:-}" ]]; then
+  cp "$PROVIDER_PREBUILT_BINARY" bin/controller-linux
+else
+  go mod download
+  CGO_ENABLED=0 GOOS=linux go build -trimpath -o bin/controller-linux ./cmd/controller
+fi
 docker cp karpenter-nico-control-plane:/etc/ssl/certs/ca-certificates.crt bin/ca-certificates.crt
 docker build -t karpenter-provider-nico:local -f hack/Dockerfile.local bin
 # Import directly: the installed kind loader cannot parse this node image's
@@ -27,8 +31,11 @@ docker build -t karpenter-provider-nico:local -f hack/Dockerfile.local bin
 docker save karpenter-provider-nico:local | \
   docker exec -i karpenter-nico-control-plane ctr --namespace k8s.io images import --all-platforms --no-unpack -
 
-karpenter_dir="$(go list -m -f '{{.Dir}}' sigs.k8s.io/karpenter)"
-kubectl apply --server-side -f "$karpenter_dir/pkg/apis/crds/"
+karpenter_crd_dir="${KARPENTER_CRD_DIR:-}"
+if [[ -z "$karpenter_crd_dir" ]]; then
+  karpenter_crd_dir="$(go list -m -f '{{.Dir}}' sigs.k8s.io/karpenter)/pkg/apis/crds"
+fi
+kubectl apply --server-side -f "$karpenter_crd_dir/"
 kubectl apply -f config/crds/
 kubectl apply -f config/controller.yaml
 

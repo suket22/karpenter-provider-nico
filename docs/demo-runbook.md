@@ -120,7 +120,7 @@ Open these files:
 - [`pkg/bootstrap/bootstrap.go`](../pkg/bootstrap/bootstrap.go): worker join
   configuration for this standalone POC.
 
-“The provider is about 786 physical lines of production Go, including the
+"The provider is roughly 800 physical lines of production Go, including the
 NodeClass, readiness controller and bootstrap. Scheduling, NodeClaim
 lifecycle and disruption come from upstream Karpenter; the simulator is
 also reused. This measures POC code size, not production integration effort.”

@@ -40,8 +40,8 @@ The controller binary is written to `bin/controller`.
 
 For a live presentation, use the [five-minute demo runbook](docs/demo-runbook.md).
 
-Install Docker, Go 1.26.5, kind, kubectl, Git, Make, Python 3, curl and
-ripgrep (`rg`). The macOS simulator build also uses Zig as its C compiler:
+Install Docker, Go 1.26.5, kind, kubectl, Git, Make, Python 3 and curl.
+The simulator source build also uses Zig as its C compiler:
 NICo-SIM requires CGO, while the provider does not. On macOS, start Docker
 through Colima before running the targets. Public source repositories and
 Go modules must be reachable; the kind node image must be cached or pullable.
@@ -68,6 +68,24 @@ official static CLI bundle (`27.5.1`) once and caches it locally, so that
 download needs network access even when the node image is already cached.
 No published simulator release artifact is required. The provider image is
 imported directly into the kind node's containerd; the scripts handle this.
+
+The same runner can execute on another Docker host. Run it from a checkout
+on that host, using that host's Docker daemon and `.state/kubeconfig`.
+Prepared assets can replace source builds; both binaries and the static
+Docker CLI must target the daemon's Linux architecture.
+
+| Optional environment variable | Purpose |
+| --- | --- |
+| `DOCKER_SOCKET_PATH` | Daemon-visible socket to mount into the simulator; default `/var/run/docker.sock`. |
+| `NICO_SIM_PORT` | Host loopback port for the simulator API; default `18080`. Its container port remains `18080`. |
+| `NICO_SIM_PREBUILT_DIR` | Directory containing `nico-sim-linux`, `default-seed.yaml`, a static `docker` CLI and `ui/`; skips the simulator source build. |
+| `PROVIDER_PREBUILT_BINARY` | Static Linux controller binary; skips the provider Go build. |
+| `KARPENTER_CRD_DIR` | Directory of upstream Karpenter `v1.13.0` CRD YAML files; skips locating them through the local Go module cache. |
+
+Providing all three asset overrides removes the Go/Zig source-build steps
+from the runner. Docker, kind, kubectl, Python 3 and the shell utilities are
+still needed on the demo host. This contract does not provision a remote
+host or configure access to one.
 
 Setup creates local NICo credentials and a kubeadm bootstrap token with a
 24-hour lifetime. Rerun `make demo-up` to refresh an expired join token.
@@ -110,6 +128,16 @@ NICo instance UUID. Lookup after controller restart does not depend on an
 in-memory instance cache. NodeClass launch settings are immutable; create a
 new class to change them. Rotate bootstrap credentials by updating the referenced
 Secret contents.
+
+## Upstream provider pattern
+
+The public [AWS provider implementation](https://github.com/aws/karpenter-provider-aws/blob/2be95547983a8948b7172aa66bf92c905fbbf001/pkg/cloudprovider/cloudprovider.go)
+uses the same Karpenter `CloudProvider` boundary: instance offerings,
+create/get/list/delete, supported NodeClasses, drift and repair policies.
+This POC implements that boundary for NICo and reuses upstream scheduling
+and lifecycle controllers. It does not port the AWS infrastructure
+implementation; the initial NICo scope is one configured CPU flavor,
+with drift and hardware repair deferred.
 
 ## Scope and NVKE integration
 

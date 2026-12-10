@@ -21,6 +21,28 @@ controller participated in worker provisioning.
 | Empty-node consolidation removes capacity | Pass | NodeClaim, Node, NICo API instance and owned Docker worker container all absent |
 | Combined setup and verification script | Pass | `bash hack/demo-run.sh`, exit 0 |
 
+## December 10 hardened rehearsal
+
+The hardened local POC passed another full provisioning, controller-restart
+and deletion rehearsal on December 10, 2026. The kind control plane hosted
+Karpenter; NICo-SIM supplied the worker containers. This adds validation of
+the updated provider and schema, without establishing real NICo hardware
+or another host environment.
+
+| Additional check | Result |
+| --- | --- |
+| `go test ./...` and `go vet ./...` | Pass |
+| NodeClass API-server validation and launch-setting immutability | Pass |
+| Retry recovers an accepted NICo launch after its response is lost, even if the bootstrap Secret is subsequently removed | Pass |
+| A recreated NodeClass UID cannot change an existing instance's reported shape | Pass |
+| Unsupported region and Windows-build requirements cannot trigger a launch | Pass |
+| Controller restart retains the same owned instance; workload removal deletes NodeClaim, Node, NICo instance and Docker worker | Pass |
+
+The published test/build workflow also passed. Hosted status is available
+in [GitHub Actions](https://github.com/suket22/karpenter-provider-nico/actions).
+
+## December 9 timing and evidence
+
 The worker's NodeClaim was created at **16:20:59 PST**, launched at
 **16:21:00**, and registered, initialized and Ready at **16:21:17**. After
 the workload scaled to zero, Karpenter selected the empty worker for
@@ -54,15 +76,15 @@ selected excerpts above are included here.
 
 ## Implementation size
 
-Physical lines including blank lines and comments, excluding research
+Measured on December 10: physical lines including blank lines and comments, excluding research
 checkouts, dependencies, `go.sum` and build outputs:
 
 | Authored component | Files | Lines |
 | --- | ---: | ---: |
 | Production Go (`cmd/`, `pkg/`, excluding tests) | 6 | 786 |
-| Go tests | 3 | 303 |
-| Demo shell/Python helpers and helper Dockerfiles | 10 | 421 |
-| Kubernetes configuration YAML | 5 | 257 |
+| Go tests | 3 | 407 |
+| Demo shell/Python helpers and helper Dockerfiles | 10 | 453 |
+| Kubernetes configuration YAML | 5 | 260 |
 
 The provider reuses upstream Karpenter controllers and NICo-SIM rather than
 implementing their behavior. These counts describe implementation size,
