@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"sigs.k8s.io/yaml"
 )
 
 type Config struct {
@@ -22,7 +24,7 @@ type Config struct {
 	MaxPods    int64
 }
 
-// Render returns cloud-config using only write_files and string runcmd entries,
+// Render returns block YAML cloud-config using only write_files and string runcmd entries,
 // which work with both real cloud-init and NICO-SIM's container backend.
 func Render(cfg Config) (string, error) {
 	if cfg.Endpoint == "" || cfg.Token == "" || cfg.CACertHash == "" || cfg.NodeName == "" || cfg.ProviderID == "" {
@@ -71,9 +73,9 @@ func Render(cfg Config) (string, error) {
 		},
 		"runcmd": []string{"systemd-run --unit=karpenter-bootstrap --no-block /bin/bash /etc/karpenter/bootstrap.sh"},
 	}
-	encoded, err := json.MarshalIndent(cloudConfig, "", "  ")
+	encoded, err := yaml.Marshal(cloudConfig)
 	if err != nil {
 		return "", fmt.Errorf("encode cloud-config: %w", err)
 	}
-	return "#cloud-config\n" + string(encoded) + "\n", nil
+	return "#cloud-config\n" + string(encoded), nil
 }
